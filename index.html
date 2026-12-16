@@ -276,7 +276,7 @@ let idb=null;
 const openDB=()=>new Promise(res=>{try{const r=indexedDB.open('tarahib_pos',1);r.onupgradeneeded=()=>{const d=r.result;const s=d.createObjectStore('orders',{keyPath:'id'});s.createIndex('day','day')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 const memOrders=new Map();
 /* ---------- cloud sync (Supabase) ---------- */
-const SB_URL='',SB_KEY=''; /* ضع رابط المشروع والمفتاح العام هنا */
+const SB_URL='https://dezaenegytphnhmkrrhx.supabase.co',SB_KEY='sb_publishable_Y2KCarUFqgMTb7YQ3Vll_w_DtLdSHL1';
 const DEVICE=LS.get('device',null)||(()=>{const d='dev-'+Math.random().toString(36).slice(2,10);LS.set('device',d);return d})();
 let syncing=false;
 const syncRow=o=>({id:o.id,device:DEVICE,day:o.day,ts:new Date(o.ts).toISOString(),order_no:o.on,type:o.type,cashier:o.cashier,driver:o.driver||null,method:o.pay&&o.pay.method,total:o.total,vat:o.vat,data:o});
