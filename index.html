@@ -285,6 +285,24 @@ async function flushSync(){if(!SB_URL||!SB_KEY||syncing||!navigator.onLine)retur
     if(r.ok){const sent=new Set(q.map(o=>JSON.stringify(o)));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(JSON.stringify(o))))}}catch(e){}finally{syncing=false}}
 const queueSync=o=>{if(!SB_URL||!SB_KEY)return;const q=LS.get('outbox',[]).filter(x=>x.id!==o.id);q.push(JSON.parse(JSON.stringify(o)));LS.set('outbox',q);flushSync()};
 window.addEventListener('online',flushSync);setInterval(flushSync,30000);
+/* shared settings + items (all devices). printer, PIN and current cashier stay on each device */
+const SHARED=['cashiers','drivers','staff','seller','branch','vat','phone','kitchen','dayStart','promos'];
+let cfgApplying=false,cfgTimer=null,cfgBusy=false;
+const rpc=(fn,body)=>fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+const sharedS=()=>{const o={};SHARED.forEach(k=>o[k]=S[k]);return o};
+async function pushCfg(quiet){if(!SB_URL)return;if(!navigator.onLine){LS.set('cfgDirty',true);return}
+  try{const r=await rpc('save_config',{p_pin:String(S.pin),p_settings:sharedS(),p_items:ITEMS});
+    if(r.ok){LS.set('cfgTs',await r.json());LS.set('cfgDirty',false);if(!quiet)toast('تم الحفظ لكل الأجهزة')}
+    else{LS.set('cfgDirty',true);if(!quiet)toast('انحفظ في هذا الجهاز بس: رمز المدير ما يطابق رمز القاعدة')}}catch(e){LS.set('cfgDirty',true)}}
+async function pullCfg(){if(!SB_URL||cfgBusy||!navigator.onLine)return;cfgBusy=true;
+  try{if(LS.get('cfgDirty',false)){await pushCfg(true);return}
+    const r=await rpc('get_config',{});if(!r.ok)return;const j=await r.json();if(!j)return;
+    if(!j.settings||!Array.isArray(j.items)||!j.items.length){await pushCfg(true);return}
+    const mine=LS.get('cfgTs',null);if(mine&&new Date(j.ts)<=new Date(mine))return;
+    cfgApplying=true;SHARED.forEach(k=>{if(k in j.settings)S[k]=j.settings[k]});if(!Array.isArray(S.promos))S.promos=[];ITEMS=j.items;LS.set('settings',S);LS.set('items',ITEMS);cfgApplying=false;
+    LS.set('cfgTs',j.ts);if(!S.cashiers.includes(cashier)){cashier=S.cashiers[0];LS.set('cashier',cashier)}hdr();renderAll()}
+  catch(e){}finally{cfgApplying=false;cfgBusy=false}}
+{const _set=LS.set;LS.set=(k,v)=>{_set(k,v);if(!cfgApplying&&(k==='settings'||k==='items')){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>pushCfg(false),800)}}}
 const putOrder=o=>new Promise(res=>{memOrders.set(o.id,o);queueSync(o);if(!idb)return res();const t=idb.transaction('orders','readwrite');t.objectStore('orders').put(o);t.oncomplete=()=>res();t.onerror=()=>res()});
 const dayOrders=day=>new Promise(res=>{if(!idb)return res([...memOrders.values()].filter(o=>o.day===day));const out=[];const t=idb.transaction('orders');t.objectStore('orders').index('day').openCursor(IDBKeyRange.only(day)).onsuccess=e=>{const c=e.target.result;if(c){out.push(c.value);c.continue()}else res(out.sort((a,b)=>a.ts-b.ts))}});
 const allOrders=()=>new Promise(res=>{if(!idb)return res([...memOrders.values()]);const t=idb.transaction('orders');const r=t.objectStore('orders').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>res([])});
