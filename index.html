@@ -582,6 +582,7 @@ setInterval(()=>{if(cart.length)renderCart();if($('v-settings').classList.contai
 function renderAll(){renderCats();renderItems();renderOT();renderCart()}
 hdr();renderAll();
 openDB().then(d=>{idb=d;if(!d)toast('تنبيه: التخزين الدائم غير متاح، نزّل نسخة احتياطية')});
+pullCfg();setInterval(pullCfg,60000);window.addEventListener('focus',pullCfg);
 }
 </script>
 </body>
