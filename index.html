@@ -282,7 +282,7 @@ let syncing=false;
 const syncRow=o=>({id:o.id,device:DEVICE,day:o.day,ts:new Date(o.ts).toISOString(),order_no:o.on,type:o.type,cashier:o.cashier,driver:o.driver||null,method:o.pay&&o.pay.method,total:o.total,vat:o.vat,data:o});
 async function flushSync(){if(!SB_URL||!SB_KEY||syncing||!navigator.onLine)return;const q=LS.get('outbox',[]);if(!q.length)return;syncing=true;
   try{const r=await fetch(SB_URL+'/rest/v1/orders?on_conflict=id',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(q.map(syncRow))});
-    if(r.ok){const sent=new Set(q.map(o=>o.id));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(o.id)||q.find(x=>x.id===o.id)!==o&&JSON.stringify(q.find(x=>x.id===o.id))!==JSON.stringify(o)))}}catch(e){}finally{syncing=false}}
+    if(r.ok){const sent=new Set(q.map(o=>JSON.stringify(o)));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(JSON.stringify(o))))}}catch(e){}finally{syncing=false}}
 const queueSync=o=>{if(!SB_URL||!SB_KEY)return;const q=LS.get('outbox',[]).filter(x=>x.id!==o.id);q.push(JSON.parse(JSON.stringify(o)));LS.set('outbox',q);flushSync()};
 window.addEventListener('online',flushSync);setInterval(flushSync,30000);
 const putOrder=o=>new Promise(res=>{memOrders.set(o.id,o);queueSync(o);if(!idb)return res();const t=idb.transaction('orders','readwrite');t.objectStore('orders').put(o);t.oncomplete=()=>res();t.onerror=()=>res()});
