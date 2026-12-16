@@ -293,7 +293,7 @@ const sharedS=()=>{const o={};SHARED.forEach(k=>o[k]=S[k]);return o};
 async function pushCfg(quiet){if(!SB_URL)return;if(!navigator.onLine){LS.set('cfgDirty',true);return}
   try{const r=await rpc('save_config',{p_pin:String(S.pin),p_settings:sharedS(),p_items:ITEMS});
     if(r.ok){LS.set('cfgTs',await r.json());LS.set('cfgDirty',false);if(!quiet)toast('تم الحفظ لكل الأجهزة')}
-    else{LS.set('cfgDirty',true);if(!quiet)toast('انحفظ في هذا الجهاز بس: رمز المدير ما يطابق رمز القاعدة')}}catch(e){LS.set('cfgDirty',true)}}
+    else{LS.set('cfgDirty',false);if(!quiet&&r.status===403)toast('انحفظ في هذا الجهاز بس: رمز المدير ما يطابق رمز القاعدة')}}catch(e){LS.set('cfgDirty',true)}}
 async function pullCfg(){if(!SB_URL||cfgBusy||!navigator.onLine)return;cfgBusy=true;
   try{if(LS.get('cfgDirty',false)){await pushCfg(true);return}
     const r=await rpc('get_config',{});if(!r.ok)return;const j=await r.json();if(!j)return;
