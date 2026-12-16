@@ -19,13 +19,26 @@ create table if not exists public.orders (
 
 create index if not exists orders_day_idx on public.orders (day);
 
--- الحماية: الكاشير يقدر يضيف ويحدّث الطلبات فقط، وما يقدر يقرأ أو يحذف
+-- الحماية: ما أحد يقدر يقرأ أو يعدّل الجدول مباشرة بالمفتاح العام
 alter table public.orders enable row level security;
 
-drop policy if exists "pos insert" on public.orders;
-create policy "pos insert" on public.orders
-  for insert to anon with check (true);
+-- الكاشير يرسل الطلبات عن طريق هذه الدالة فقط (إضافة أو تحديث، بدون قراءة أو حذف)
+create or replace function public.sync_orders(rows jsonb)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  insert into public.orders (id, device, day, ts, order_no, type, cashier, driver, method, total, vat, data, synced_at)
+  select r->>'id', r->>'device', (r->>'day')::date, (r->>'ts')::timestamptz,
+         (r->>'order_no')::int, r->>'type', r->>'cashier', r->>'driver', r->>'method',
+         (r->>'total')::numeric, (r->>'vat')::numeric, r->'data', now()
+  from jsonb_array_elements(rows) as r
+  on conflict (id) do update set
+    device = excluded.device, day = excluded.day, ts = excluded.ts, order_no = excluded.order_no,
+    type = excluded.type, cashier = excluded.cashier, driver = excluded.driver, method = excluded.method,
+    total = excluded.total, vat = excluded.vat, data = excluded.data, synced_at = now();
+$$;
 
-drop policy if exists "pos update" on public.orders;
-create policy "pos update" on public.orders
-  for update to anon using (true) with check (true);
+revoke all on function public.sync_orders(jsonb) from public;
+grant execute on function public.sync_orders(jsonb) to anon;
