@@ -467,7 +467,7 @@ function printOrder(o,withKitchen){if(!S.preview)return doPrintOrder(o,withKitch
   const src=imgs.map(ops=>{try{return drawOps(ops).toDataURL('image/png')}catch(e){return ''}});
   modal(`<h3>معاينة الفاتورة رقم ${o.on}</h3><div style="max-height:62vh;overflow:auto;background:#ddd;padding:8px;border-radius:8px;text-align:center">${src.map((u,i)=>`<div class="hint" style="margin:4px 0">${i?'تذكرة المطبخ':'الفاتورة'}</div><img src="${u}" alt="" style="width:100%;max-width:300px;background:#fff;box-shadow:0 1px 4px #0003">`).join('')}</div>
   <div class="acts"><button class="p" id="pvOk">طباعة</button><button id="pvNo">بدون طباعة</button></div>`,d=>{d.querySelector('#pvOk').onclick=()=>{close();doPrintOrder(o,withKitchen)};d.querySelector('#pvNo').onclick=close})}
-async function printExtra(pr,opsList){try{await eposPrint(opsList.map(drawOps),pr.ip,pr.dev);return true}catch(e){toast('ما طبعت «'+pr.name+'» ('+(e.message||e)+')');return false}}
+async function printExtra(pr,opsList){try{if(S.pmode==='net')await netPrint(opsList.map(drawOps),pr.ip);else await eposPrint(opsList.map(drawOps),pr.ip,pr.dev);return true}catch(e){toast('ما طبعت «'+pr.name+'» ('+(e.message||e)+')');return false}}
 function doPrintOrder(o,withKitchen){const XP=(S.xprinters||[]).filter(p=>p.ip&&p.on!==false);const kp=XP.filter(p=>p.role==='kitchen'),cp=XP.filter(p=>p.role==='cashier');
   const wantK=withKitchen&&S.kitchen&&!o.ret;const list=[rOps(o)];let h=receiptHTML(o);
   if(wantK&&!kp.length){list.push(kOps(o));h+=kitchenHTML(o)}
