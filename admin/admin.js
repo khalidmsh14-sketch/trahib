@@ -246,6 +246,8 @@ $('qSearch').oninput = renderOrders;
 let started = false;
 async function start() {
   if (started) return; started = true;
+  const { data: isAdmin } = await sb.rpc('is_admin');
+  if (!isAdmin) { $('status').textContent = 'هذا الحساب ما عنده صلاحية مدير'; $('kpis').innerHTML = ''; return; }
   await loadConfig();
   setRange('today');
   // تحديث تلقائي كل دقيقة إذا الفترة فيها اليوم
