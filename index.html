@@ -436,7 +436,31 @@ async function eposPrint(canvases,ip,dev){const imgs=canvases.map(cv=>`<image wi
  catch(e){clearTimeout(tm);
    try{await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body});return true}
    catch(e2){throw new Error((e.message||e)+' / '+(e2.message||e2))}}}
-async function printJob(opsList,htmlFallback){if(S.pmode==='epos'&&S.pip){try{await eposPrint(opsList.map(drawOps));return}catch(e){toast('فشلت الطباعة المباشرة ('+(e.message||e)+')، تفتح نافذة الطباعة');}}winPrint(htmlFallback)}
+/* ---------- direct ESC/POS over the network (Evelon etc.) ----------
+   Safari can POST to http://printer:9100 only from an http page (not https).
+   The printer prints the HTTP header lines as text, so each job ends with ESC = 2
+   (printer ignores incoming data) and starts with ESC = 1 (printer accepts data again):
+   the next job's header lines arrive while the printer ignores them. */
+function escposRaster(cv){const x=cv.getContext('2d');const w=cv.width,h=cv.height;const d=x.getImageData(0,0,w,h).data;const bw=(w+7)>>3;const parts=[];
+  for(let y0=0;y0<h;y0+=255){const hh=Math.min(255,h-y0);const out=new Uint8Array(8+bw*hh);out.set([0x1D,0x76,0x30,0,bw&255,bw>>8,hh&255,hh>>8]);
+    for(let yy=0;yy<hh;yy++)for(let xx=0;xx<w;xx++){const i=((y0+yy)*w+xx)*4;if(d[i]*.299+d[i+1]*.587+d[i+2]*.114<150)out[8+yy*bw+(xx>>3)]|=0x80>>(xx&7)}parts.push(out)}
+  return parts}
+function escposJob(canvases){const parts=[[0x1B,0x3D,0x01,0x1B,0x40]];for(const cv of canvases){parts.push(...escposRaster(cv),[0x1B,0x64,0x04,0x1D,0x56,0x42,0x00])}parts.push([0x1B,0x3D,0x02]);
+  let n=0;parts.forEach(p=>n+=p.length);const all=new Uint8Array(n);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});return all}
+const netQueue={};
+function netPrint(canvases,ip){const raw=String(ip||S.pip||'').trim();if(!raw)return Promise.reject(new Error('اكتب عنوان IP الطابعة'));
+  if(location.protocol==='https:')return Promise.reject(new Error('افتح الكاشير من الرابط http://tarahib-pos.surge.sh عشان تطبع على طابعة الشبكة'));
+  const addr=raw.includes(':')?raw:raw+':9100';const body=escposJob(canvases);
+  /* the printer never answers HTTP, so the request is cut after the data had time to go through; jobs to one printer go one after another */
+  const wait=Math.max(4000,3000+body.length/25);
+  const run=()=>new Promise((res,rej)=>{const ctl=new AbortController();let done=false;
+    const tm=setTimeout(()=>{done=true;ctl.abort();res(true)},wait);
+    fetch('http://'+addr+'/',{method:'POST',mode:'no-cors',body:new Blob([body],{type:'text/plain'}),signal:ctl.signal})
+      .then(()=>{if(!done){clearTimeout(tm);res(true)}})
+      .catch(e=>{if(!done){clearTimeout(tm);rej(new Error('ما قدرت أوصل للطابعة '+addr))}})});
+  const p=(netQueue[addr]||Promise.resolve()).catch(()=>{}).then(run);netQueue[addr]=p;return p}
+async function printJob(opsList,htmlFallback){if(S.pmode==='net'&&S.pip){try{await netPrint(opsList.map(drawOps));return}catch(e){toast('فشلت الطباعة ('+(e.message||e)+')، تفتح نافذة الطباعة')}winPrint(htmlFallback);return}
+  if(S.pmode==='epos'&&S.pip){try{await eposPrint(opsList.map(drawOps));return}catch(e){toast('فشلت الطباعة المباشرة ('+(e.message||e)+')، تفتح نافذة الطباعة');}}winPrint(htmlFallback)}
 function doPrint(html){winPrint(html)}
 function printOrder(o,withKitchen){if(!S.preview)return doPrintOrder(o,withKitchen);
   const imgs=[rOps(o)];if(withKitchen&&S.kitchen&&!o.ret)imgs.push(kOps(o));
