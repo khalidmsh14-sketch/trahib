@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#8a1f1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="إدارة تراحيب">
+<meta name="robots" content="noindex">
+<title>إدارة تراحيب</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<header>
+  <h1>إدارة تراحيب</h1>
+  <span id="who" class="meta"></span>
+  <button id="bOut" class="ghost" hidden>خروج</button>
+</header>
+
+<!-- تسجيل الدخول -->
+<section id="login" class="card login" hidden>
+  <h2>تسجيل الدخول</h2>
+  <label>الإيميل<input id="lEmail" type="email" autocomplete="username" dir="ltr"></label>
+  <label>كلمة المرور<input id="lPass" type="password" autocomplete="current-password" dir="ltr"></label>
+  <button id="bLogin" class="p">دخول</button>
+  <p id="lErr" class="err"></p>
+</section>
+
+<!-- اللوحة -->
+<main id="dash" hidden>
+  <div class="card bar">
+    <div class="quick">
+      <button data-r="today" class="on">اليوم</button>
+      <button data-r="yest">أمس</button>
+      <button data-r="week">آخر 7 أيام</button>
+      <button data-r="month">هذا الشهر</button>
+    </div>
+    <div class="range">
+      <label>من<input id="dFrom" type="date"></label>
+      <label>إلى<input id="dTo" type="date"></label>
+      <button id="bLoad" class="p">عرض</button>
+    </div>
+    <span id="status" class="meta"></span>
+  </div>
+
+  <div id="kpis" class="kpis"></div>
+
+  <div class="grid">
+    <div class="card" id="cDays"><h3>حسب اليوم</h3><div class="body"></div></div>
+    <div class="card"><h3>حسب الساعة</h3><div class="body" id="tHours"></div></div>
+    <div class="card"><h3>حسب نوع الطلب</h3><div class="body" id="tTypes"></div></div>
+    <div class="card"><h3>حسب الكاشير</h3><div class="body" id="tCashiers"></div></div>
+    <div class="card"><h3>الدجاج (بالحبة)</h3><div class="body" id="tChicken"></div></div>
+    <div class="card"><h3>الموصّلين</h3><div class="body" id="tDrivers"></div></div>
+    <div class="card wide"><h3>الأصناف الأكثر مبيعاً</h3><div class="body" id="tItems"></div></div>
+    <div class="card"><h3>وجبات الموظفين</h3><div class="body" id="tStaff"></div></div>
+    <div class="card"><h3>المرتجعات</h3><div class="body" id="tRet"></div></div>
+    <div class="card wide">
+      <h3>الطلبات <input id="qSearch" type="search" placeholder="بحث برقم الطلب أو الصنف أو الكاشير"></h3>
+      <div class="body" id="tOrders"></div>
+    </div>
+  </div>
+</main>
+
+<div id="modal" class="modal"><div class="dlg" id="dlg"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="admin.js"></script>
+</body>
+</html>
