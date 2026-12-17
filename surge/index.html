@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="كاشير تراحيب">
+<meta name="theme-color" content="#8a1f1f">
+<title>كاشير تراحيب</title>
+<style>body{margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:#f4efe8;color:#1d1510;font:18px Tahoma,Arial,sans-serif;text-align:center;padding:20px}</style>
+</head>
+<body>
+<p id="m">جاري تحميل الكاشير…</p>
+<script>
+/* This page lives on http://tarahib-pos.surge.sh so the cashier runs on plain http and
+   Safari lets it send receipts straight to the network printer (http://printer:9100).
+   It loads the latest cashier from Vercel (updated from GitHub) and keeps a copy for when the internet is down. */
+(async function () {
+  var SRC = 'https://tarahib-pos.vercel.app/index.html';
+  var KEY = 'trh_shell_html';
+  var html = null;
+  try {
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, 8000);
+    var r = await fetch(SRC + '?v=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(t);
+    if (r.ok) {
+      html = await r.text();
+      try { localStorage.setItem(KEY, html); } catch (e) {}
+    }
+  } catch (e) {}
+  if (!html) { try { html = localStorage.getItem(KEY); } catch (e) {} }
+  if (!html) {
+    document.getElementById('m').textContent = 'تعذّر تحميل الكاشير. تأكد من اتصال الإنترنت وحدّث الصفحة.';
+    return;
+  }
+  document.open();
+  document.write(html);
+  document.close();
+})();
+</script>
+</body>
+</html>
