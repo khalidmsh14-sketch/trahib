@@ -308,6 +308,8 @@ const dayOrders=day=>new Promise(res=>{if(!idb)return res([...memOrders.values()
 const allOrders=()=>new Promise(res=>{if(!idb)return res([...memOrders.values()]);const t=idb.transaction('orders');const r=t.objectStore('orders').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>res([])});
 
 let S=Object.assign({cashiers:['مصعب','سعيد','حامد'],drivers:['هيفين','محمد'],staff:[],seller:'مؤسسة تراحيب الأصالة',branch:'مطاعم تراحيب – فرع المروة',vat:'313120009200003',phone:'0550270275',kitchen:true,dayStart:5,pin:'1234',pmode:'epos',pip:'192.168.8.125',pdev:'local_printer',promos:[],xprinters:[],preview:true},LS.get('settings',{}));if(!Array.isArray(S.promos))S.promos=[];if(!Array.isArray(S.xprinters))S.xprinters=[];
+// One-time printer setup, 2026-12-17: cashier EZPOS at .6, kitchen at .5
+if(!localStorage.getItem('pmig2')){S.pmode='net';S.pip='192.168.1.6';S.kitchen=true;S.xprinters=[{name:'المطبخ',role:'kitchen',ip:'192.168.1.5',dev:'local_printer',on:true}];localStorage.setItem('pmig2','1');LS.set('settings',S)}
 let ITEMS=LS.get('items',null)||JSON.parse(JSON.stringify(DEFAULT_ITEMS));
 let cashier=LS.get('cashier',S.cashiers[0]);
 let seq=LS.get('seq',{day:'',n:0,on:999});
