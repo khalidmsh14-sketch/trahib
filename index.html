@@ -447,7 +447,7 @@ function escposRaster(cv){const x=cv.getContext('2d');const w=cv.width,h=cv.heig
   return parts}
 // Hiding the HTTP header lines: Evelon honours ESC = 2 (disable). EasyPOS ignores it, so the job also ends with GS * (define a 1600-byte image).
 // The next request's headers are swallowed as image data, then 1700 NULs finish the image and are ignored.
-function escposJob(canvases){const parts=[new Uint8Array(1700),[0x1B,0x3D,0x01,0x1B,0x40]];for(const cv of canvases){parts.push(...escposRaster(cv),[0x1B,0x64,0x04,0x1D,0x56,0x42,0x00])}parts.push([0x1B,0x3D,0x02,0x1D,0x2A,10,20]);
+function escposJob(canvases){const parts=[new Uint8Array(1700),[0x1B,0x3D,0x01,0x1B,0x40]];for(const cv of canvases){parts.push(...escposRaster(cv),[0x1D,0x56,0x42,0x00])}parts.push([0x1B,0x3D,0x02,0x1D,0x2A,10,20]);
   let n=0;parts.forEach(p=>n+=p.length);const all=new Uint8Array(n);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});return all}
 const netQueue={};
 function netPrint(canvases,ip){const raw=String(ip||S.pip||'').trim();if(!raw)return Promise.reject(new Error('اكتب عنوان IP الطابعة'));
@@ -474,7 +474,7 @@ function doPrintOrder(o,withKitchen){const XP=(S.xprinters||[]).filter(p=>p.ip&&
   const wantK=withKitchen&&S.kitchen&&!o.ret;const list=[rOps(o)];let h=receiptHTML(o);
   if(wantK&&!kp.length){list.push(kOps(o));h+=kitchenHTML(o)}
   printJob(list,h);
-  if(S.pmode==='epos'){if(wantK)for(const p of kp)printExtra(p,[kOps(o)]);if(withKitchen)for(const p of cp)printExtra(p,[rOps(o)])}}
+  if(S.pmode==='epos'||S.pmode==='net'){if(wantK)for(const p of kp)printExtra(p,[kOps(o)]);if(withKitchen)for(const p of cp)printExtra(p,[rOps(o)])}}
 
 /* ---------- orders view ---------- */
 async function dayOptions(sel){const all=await allOrders();const days=[...new Set([bizDay(),...all.map(o=>o.day)])].sort().reverse();const cur=sel.value||bizDay();sel.innerHTML=days.map(d=>`<option ${d===cur?'selected':''}>${d}</option>`).join('')}
