@@ -163,7 +163,7 @@ th{background:#efe6da;font-weight:700}
   </section>
 
   <section class="view pane set" id="v-settings">
-    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 17-12 / 4</small></h2>
+    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 18-12 / 5</small></h2>
     <div class="grid2">
       <div class="box">
         <h3>الكاشير والفرع</h3>
@@ -280,7 +280,7 @@ const memOrders=new Map();
 const SB_URL='https://dezaenegytphnhmkrrhx.supabase.co',SB_KEY='sb_publishable_Y2KCarUFqgMTb7YQ3Vll_w_DtLdSHL1';
 const DEVICE=LS.get('device',null)||(()=>{const d='dev-'+Math.random().toString(36).slice(2,10);LS.set('device',d);return d})();
 let syncing=false;
-const syncRow=o=>({id:o.id,device:DEVICE,day:o.day,ts:new Date(o.ts).toISOString(),order_no:o.on,type:o.type,cashier:o.cashier,driver:o.driver||null,method:o.pay&&o.pay.method,total:o.total,vat:o.vat,data:o});
+const syncRow=o=>({id:o.id,device:DEVICE,day:o.day,ts:new Date(o.ts).toISOString(),order_no:o.on,type:o.type,cashier:o.cashier,driver:o.driver||null,method:o.pay&&o.pay.method,total:o.total,vat:o.vat,data:Object.assign({site:S.site||''},o)});
 async function flushSync(){if(!SB_URL||!SB_KEY||syncing||!navigator.onLine)return;const q=LS.get('outbox',[]);if(!q.length)return;syncing=true;
   try{const r=await fetch(SB_URL+'/rest/v1/rpc/sync_orders',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({rows:q.map(syncRow)})});
     if(r.ok){const sent=new Set(q.map(o=>JSON.stringify(o)));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(JSON.stringify(o))))}}catch(e){}finally{syncing=false}}
@@ -354,7 +354,7 @@ function promoActive(p,d=new Date()){if(!p||!p.on)return false;const m=d.getHour
   if(!ok)return false;if(p.days&&p.days.length&&!p.days.includes(dd.getDay()))return false;const ds=ymd(dd);if(p.dFrom&&ds<p.dFrom)return false;if(p.dTo&&ds>p.dTo)return false;return true}
 function promoMatch(p,l){if(l.cat==='وجبات الموظفين')return false;if(p.scope==='cats')return (p.cats||[]).includes(l.cat);if(p.scope==='items')return (p.items||[]).includes(l.name);return true}
 const promoPrice=(b,p)=>Math.max(0,Math.round((p.type==='pct'?b*(1-(+p.val||0)/100):b-(+p.val||0))*100)/100);
-const activePromos=()=>(S.promos||[]).filter(p=>promoActive(p));
+const activePromos=()=>(S.promos||[]).filter(p=>(!p.br||p.br===S.site)&&promoActive(p));
 function applyPromos(){const act=activePromos();for(const l of cart){const b=l.base!=null?l.base:l.price;l.base=b;let best=b,bp=null;for(const p of act)if(promoMatch(p,l)){const n=promoPrice(b,p);if(n<best){best=n;bp=p}}l.price=best;l.promo=bp?bp.name:''}return act}
 const promoSaved=(lines)=>Math.round(lines.reduce((s,l)=>s+((l.base!=null?l.base:l.price)-l.price)*l.q,0)*100)/100;
 function promoDesc(p){const v=p.type==='pct'?(+p.val)+'%':m2(+p.val)+' ر.س للحبة';const sc=p.scope==='cats'?'فئات: '+(p.cats||[]).join('، '):p.scope==='items'?'أصناف: '+(p.items||[]).join('، '):'كل الأصناف';
@@ -589,11 +589,12 @@ $('sPromos').onclick=async e=>{const t=e.target.closest('[data-pt],[data-pe],[da
   else if(t.dataset.pe!=null)promoForm(+t.dataset.pe);
   else{const i=+t.dataset.pd;const c=await choose('حذف العرض «'+S.promos[i].name+'»؟',['نعم، احذفه']);if(c===0){S.promos.splice(i,1);savePromos();toast('تم حذف العرض')}}};
 $('sPromoAdd').onclick=async()=>{if(!await askPin('إضافة عرض يحتاج رمز المدير'))return;promoForm(-1)};
-function promoForm(idx){const p=idx>=0?JSON.parse(JSON.stringify(S.promos[idx])):{name:'',on:true,type:'pct',val:10,scope:'items',cats:[],items:[],days:[0,1,2,3,4,5,6],from:'00:00',to:'00:00',dFrom:'',dTo:''};
+function promoForm(idx){const p=idx>=0?JSON.parse(JSON.stringify(S.promos[idx])):{name:'',on:true,type:'pct',val:10,scope:'items',cats:[],items:[],days:[0,1,2,3,4,5,6],from:'00:00',to:'00:00',dFrom:'',dTo:'',br:S.site||''};
   const names=[...new Set(ITEMS.filter(x=>x.cat!=='وجبات الموظفين').map(x=>x.name))];const cats=CATS.filter(c=>c!=='وجبات الموظفين');
   const cb=(nm,val,on,lab)=>`<label><input type="checkbox" name="${nm}" value="${esc(String(val))}" ${on?'checked':''}> ${esc(lab)}</label>`;
   modal(`<h3>${idx>=0?'تعديل عرض':'عرض جديد'}</h3>
   <label class="hint">اسم العرض (يطلع في الفاتورة)</label><input id="pfN" style="width:100%" value="${esc(p.name)}" placeholder="مثال: عرض الظهر">
+  <label class="hint">الفرع</label><select id="pfBr" style="width:100%"><option value="">كل الفروع</option>${SITES.map(x=>`<option ${x===p.br?'selected':''}>${x}</option>`).join('')}</select>
   <label class="hint">نوع الخصم</label><div style="display:flex;gap:8px"><select id="pfT"><option value="pct" ${p.type==='pct'?'selected':''}>نسبة %</option><option value="amt" ${p.type==='amt'?'selected':''}>مبلغ ثابت من سعر الحبة (ر.س)</option></select><input id="pfV" type="number" inputmode="decimal" style="width:110px" value="${esc(String(p.val))}"></div>
   <label class="hint">يطبّق على</label><select id="pfS" style="width:100%"><option value="items" ${p.scope==='items'?'selected':''}>أصناف محددة (كل أحجامها)</option><option value="cats" ${p.scope==='cats'?'selected':''}>فئات كاملة</option><option value="all" ${p.scope==='all'?'selected':''}>كل الأصناف</option></select>
   <div id="pfItems" style="margin-top:6px;max-height:180px;overflow:auto" class="chk">${names.map(n=>cb('pi',n,(p.items||[]).includes(n),n)).join('')}</div>
@@ -606,7 +607,7 @@ function promoForm(idx){const p=idx>=0?JSON.parse(JSON.stringify(S.promos[idx]))
     const sync=()=>{const sc=d.querySelector('#pfS').value;d.querySelector('#pfItems').style.display=sc==='items'?'flex':'none';d.querySelector('#pfCats').style.display=sc==='cats'?'flex':'none'};sync();d.querySelector('#pfS').onchange=sync;
     d.querySelector('#pfNo').onclick=close;
     d.querySelector('#pfOk').onclick=()=>{const g=n=>[...d.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
-      const q={name:d.querySelector('#pfN').value.trim(),on:d.querySelector('#pfOn').checked,type:d.querySelector('#pfT').value,val:+d.querySelector('#pfV').value||0,scope:d.querySelector('#pfS').value,items:g('pi'),cats:g('pc'),days:g('pdy').map(Number),from:d.querySelector('#pfF').value||'00:00',to:d.querySelector('#pfTo').value||'00:00',dFrom:d.querySelector('#pfDF').value,dTo:d.querySelector('#pfDT').value};
+      const q={br:d.querySelector('#pfBr').value,name:d.querySelector('#pfN').value.trim(),on:d.querySelector('#pfOn').checked,type:d.querySelector('#pfT').value,val:+d.querySelector('#pfV').value||0,scope:d.querySelector('#pfS').value,items:g('pi'),cats:g('pc'),days:g('pdy').map(Number),from:d.querySelector('#pfF').value||'00:00',to:d.querySelector('#pfTo').value||'00:00',dFrom:d.querySelector('#pfDF').value,dTo:d.querySelector('#pfDT').value};
       if(!q.name)return toast('اكتب اسم العرض');if(q.val<=0)return toast('اكتب قيمة الخصم');if(q.type==='pct'&&q.val>=100)return toast('النسبة لازم أقل من 100');
       if(q.scope==='items'&&!q.items.length)return toast('اختر صنف واحد على الأقل');if(q.scope==='cats'&&!q.cats.length)return toast('اختر فئة واحدة على الأقل');if(!q.days.length)return toast('اختر يوم واحد على الأقل');
       if(q.dFrom&&q.dTo&&q.dTo<q.dFrom)return toast('تاريخ النهاية قبل البداية');
