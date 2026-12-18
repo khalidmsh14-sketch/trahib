@@ -163,7 +163,7 @@ th{background:#efe6da;font-weight:700}
   </section>
 
   <section class="view pane set" id="v-settings">
-    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 18-12 / 5</small></h2>
+    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 18-12 / 6</small></h2>
     <div class="grid2">
       <div class="box">
         <h3>الكاشير والفرع</h3>
@@ -450,12 +450,14 @@ function escposRaster(cv){const x=cv.getContext('2d');const w=cv.width,h=cv.heig
   return parts}
 // Hiding the HTTP header lines: Evelon honours ESC = 2 (disable). EasyPOS ignores it, so the job also ends with GS * (define a 1600-byte image).
 // The next request's headers are swallowed as image data, then 1700 NULs finish the image and are ignored.
-function escposJob(canvases){const parts=[new Uint8Array(1700),[0x1B,0x3D,0x01,0x1B,0x40]];for(const cv of canvases){parts.push(...escposRaster(cv),[0x1D,0x56,0x42,0x00])}parts.push([0x1B,0x3D,0x02,0x1D,0x2A,10,20]);
+// shared=true: the printer is also used by another program (e.g. Rawaa), so it must be left in its normal state after every job.
+// The header lines then print, so they are cut off as a small strip before the ticket.
+function escposJob(canvases,shared){const parts=[new Uint8Array(1700),[0x1B,0x3D,0x01,0x1B,0x40]];if(shared)parts.push([0x1D,0x56,0x42,0x00]);for(const cv of canvases){parts.push(...escposRaster(cv),[0x1D,0x56,0x42,0x00])}if(!shared)parts.push([0x1B,0x3D,0x02,0x1D,0x2A,10,20]);
   let n=0;parts.forEach(p=>n+=p.length);const all=new Uint8Array(n);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});return all}
 const netQueue={};
-function netPrint(canvases,ip){const raw=String(ip||S.pip||'').trim();if(!raw)return Promise.reject(new Error('اكتب عنوان IP الطابعة'));
+function netPrint(canvases,ip,shared){const raw=String(ip||S.pip||'').trim();if(!raw)return Promise.reject(new Error('اكتب عنوان IP الطابعة'));
   if(location.protocol==='https:')return Promise.reject(new Error('افتح الكاشير من الرابط http://tarahib-pos.surge.sh عشان تطبع على طابعة الشبكة'));
-  const addr=raw.includes(':')?raw:raw+':9100';const body=escposJob(canvases);
+  const addr=raw.includes(':')?raw:raw+':9100';const body=escposJob(canvases,shared);
   /* the printer never answers HTTP, so the request is cut after the data had time to go through; jobs to one printer go one after another */
   const wait=Math.max(4000,3000+body.length/25);
   const run=()=>new Promise((res,rej)=>{const ctl=new AbortController();let done=false;
@@ -472,7 +474,7 @@ function printOrder(o,withKitchen){if(!S.preview)return doPrintOrder(o,withKitch
   const src=imgs.map(ops=>{try{return drawOps(ops).toDataURL('image/png')}catch(e){return ''}});
   modal(`<h3>معاينة الفاتورة رقم ${o.on}</h3><div style="max-height:62vh;overflow:auto;background:#ddd;padding:8px;border-radius:8px;text-align:center">${src.map((u,i)=>`<div class="hint" style="margin:4px 0">${i?'تذكرة المطبخ':'الفاتورة'}</div><img src="${u}" alt="" style="width:100%;max-width:300px;background:#fff;box-shadow:0 1px 4px #0003">`).join('')}</div>
   <div class="acts"><button class="p" id="pvOk">طباعة</button><button id="pvNo">بدون طباعة</button></div>`,d=>{d.querySelector('#pvOk').onclick=()=>{close();doPrintOrder(o,withKitchen)};d.querySelector('#pvNo').onclick=close})}
-async function printExtra(pr,opsList){try{if(S.pmode==='net')await netPrint(opsList.map(drawOps),pr.ip);else await eposPrint(opsList.map(drawOps),pr.ip,pr.dev);return true}catch(e){toast('ما طبعت «'+pr.name+'» ('+(e.message||e)+')');return false}}
+async function printExtra(pr,opsList){try{if(S.pmode==='net')await netPrint(opsList.map(drawOps),pr.ip,pr.shared);else await eposPrint(opsList.map(drawOps),pr.ip,pr.dev);return true}catch(e){toast('ما طبعت «'+pr.name+'» ('+(e.message||e)+')');return false}}
 function doPrintOrder(o,withKitchen){const XP=(S.xprinters||[]).filter(p=>p.ip&&p.on!==false);const kp=XP.filter(p=>p.role==='kitchen'),cp=XP.filter(p=>p.role==='cashier');
   const wantK=withKitchen&&S.kitchen&&!o.ret;const list=[rOps(o)];let h=receiptHTML(o);
   if(wantK&&!kp.length){list.push(kOps(o));h+=kitchenHTML(o)}
@@ -574,8 +576,9 @@ function xpForm(idx){const p=idx>=0?Object.assign({},S.xprinters[idx]):{name:'ط
   <label class="hint">عنوان IP</label><input id="xI" style="width:100%" dir="ltr" inputmode="decimal" value="${esc(p.ip)}" placeholder="192.168.8.xxx">
   <label class="hint">Device ID</label><input id="xD" style="width:100%" dir="ltr" value="${esc(p.dev||'local_printer')}">
   <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="xOn" ${p.on!==false?'checked':''}> مفعّلة</label>
+  <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="xSh" ${p.shared?'checked':''}> مشتركة مع برنامج ثاني (مثل رواء)</label>
   <div class="acts"><button class="p" id="xOk">حفظ</button><button id="xNo">إلغاء</button></div>`,d=>{d.querySelector('#xNo').onclick=close;
-  d.querySelector('#xOk').onclick=()=>{const q={name:d.querySelector('#xN').value.trim()||'طابعة',role:d.querySelector('#xR').value,ip:d.querySelector('#xI').value.trim(),dev:d.querySelector('#xD').value.trim()||'local_printer',on:d.querySelector('#xOn').checked};
+  d.querySelector('#xOk').onclick=()=>{const q={name:d.querySelector('#xN').value.trim()||'طابعة',role:d.querySelector('#xR').value,ip:d.querySelector('#xI').value.trim(),dev:d.querySelector('#xD').value.trim()||'local_printer',on:d.querySelector('#xOn').checked,shared:d.querySelector('#xSh').checked};
     if(!/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(q.ip))return toast('اكتب عنوان IP صحيح');if(idx>=0)S.xprinters[idx]=q;else S.xprinters.push(q);LS.set('settings',S);close();renderXP();toast('تم حفظ الطابعة')}})}
 /* ---------- العروض ---------- */
 function renderPromos(){const el=$('sPromos');if(!el)return;const L=S.promos||[];
