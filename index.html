@@ -286,7 +286,9 @@ async function flushSync(){if(!SB_URL||!SB_KEY||syncing||!navigator.onLine)retur
 const queueSync=o=>{if(!SB_URL||!SB_KEY)return;const q=LS.get('outbox',[]).filter(x=>x.id!==o.id);q.push(JSON.parse(JSON.stringify(o)));LS.set('outbox',q);flushSync()};
 window.addEventListener('online',flushSync);setInterval(flushSync,30000);
 /* shared settings + items (all devices). printer, PIN and current cashier stay on each device */
-const SHARED=['cashiers','drivers','staff','seller','branch','vat','phone','kitchen','dayStart','promos'];
+// branch name, phone and site (which branch this device is in) stay on the device; promos are shared but carry a branch (p.br)
+const SHARED=['cashiers','drivers','staff','seller','vat','kitchen','dayStart','promos'];
+const SITES=['المروة','الحرازات'];
 let cfgApplying=false,cfgTimer=null,cfgBusy=false;
 const rpc=(fn,body)=>fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
 const sharedS=()=>{const o={};SHARED.forEach(k=>o[k]=S[k]);return o};
