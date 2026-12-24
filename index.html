@@ -163,7 +163,7 @@ th{background:#efe6da;font-weight:700}
   </section>
 
   <section class="view pane set" id="v-settings">
-    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 24-12 / 7</small></h2>
+    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 24-12 / 8</small></h2>
     <div class="grid2">
       <div class="box">
         <h3>الكاشير والفرع</h3>
@@ -624,6 +624,11 @@ function renderAll(){renderCats();renderItems();renderOT();renderCart()}
 hdr();renderAll();
 openDB().then(d=>{idb=d;if(!d)toast('تنبيه: التخزين الدائم غير متاح، نزّل نسخة احتياطية')});
 pullCfg();setInterval(pullCfg,60000);window.addEventListener('focus',pullCfg);
+// One-time, 2026-12-24: the database now keys orders by device + invoice id (before, the same invoice id from two devices overwrote each other).
+// Re-upload the last 7 days from this device, 200 at a time; retried on the next load until it succeeds.
+(async()=>{if(!SB_URL||LS.get('resync1',false))return;try{const lim=new Date(Date.now()-7*864e5).toISOString().slice(0,10);const L=(await allOrders()).filter(o=>o.day>=lim);
+  for(let i=0;i<L.length;i+=200){const r=await fetch(SB_URL+'/rest/v1/rpc/sync_orders',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({rows:L.slice(i,i+200).map(syncRow)})});if(!r.ok)return}
+  LS.set('resync1',true)}catch(e){}})();
 }
 </script>
 </body>
