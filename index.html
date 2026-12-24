@@ -163,7 +163,7 @@ th{background:#efe6da;font-weight:700}
   </section>
 
   <section class="view pane set" id="v-settings">
-    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 24-12 / 8</small></h2>
+    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 24-12 / 9</small></h2>
     <div class="grid2">
       <div class="box">
         <h3>الكاشير والفرع</h3>
@@ -553,7 +553,10 @@ const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
 $('sSite').onchange=()=>{const s=$('sSite').value;if(s)$('sBranch').value='مطاعم تراحيب – فرع '+s};
 $('sSave').onclick=()=>{S.cashiers=lines('sCashiers');if(!S.cashiers.length)S.cashiers=['كاشير'];S.drivers=lines('sDrivers');S.staff=lines('sStaff');S.seller=$('sSeller').value.trim();S.site=$('sSite').value;S.branch=$('sBranch').value.trim();S.vat=$('sVat').value.trim();S.phone=$('sPhone').value.trim();S.kitchen=$('sKitchen').checked;S.preview=$('sPreview').checked;S.dayStart=Math.min(12,Math.max(0,+$('sDayStart').value||0));S.pmode=$('sPmode').value;S.pip=$('sPip').value.trim();S.pdev=$('sPdev').value.trim()||'local_printer';
   cashier=$('sCashier').value;if(!S.cashiers.includes(cashier))cashier=S.cashiers[0];LS.set('settings',S);LS.set('cashier',cashier);hdr();renderOT();renderSettings();toast('تم الحفظ')};
-$('sSyncNow').onclick=async()=>{await flushSync();renderSync();const n=LS.get('outbox',[]).length;toast(n?'ما ترفعت كلها، شوف السبب فوق الزر':'كل الطلبات مرفوعة')};
+$('sSyncNow').onclick=async()=>{await flushSync();const n=await resyncDays(7);renderSync();
+  const T=(await allOrders()).filter(o=>o.day===bizDay()).sort((a,b)=>a.ts-b.ts);const hmm=t=>new Date(t).toTimeString().slice(0,5);
+  const info=T.length?'طلبات اليوم في هذا الجهاز: '+T.length+' (من رقم '+T[0].on+' الساعة '+hmm(T[0].ts)+' إلى رقم '+T[T.length-1].on+' الساعة '+hmm(T[T.length-1].ts)+')':'ما فيه طلبات اليوم في هذا الجهاز';
+  modal(`<h3>الرفع لقاعدة البيانات</h3><p>${n<0?'ما نجح الرفع: '+esc(LS.get('syncErr','')):'تم رفع '+n+' طلب من آخر 7 أيام ✓'}</p><p>${esc(info)}</p><p class="hint">الفرع: ${esc(S.site||'غير محدد')} · الجهاز: ${esc(DEVICE)}</p><div class="acts"><button class="p" id="syOk">تم</button></div>`,d=>{d.querySelector('#syOk').onclick=close})};
 $('sCashier').onchange=()=>{cashier=$('sCashier').value;LS.set('cashier',cashier);hdr()};
 $('sPin').onclick=async()=>{if(!await askPin('أدخل الرمز الحالي'))return;const v=await askText('رمز جديد','4 أرقام أو أكثر','password');if(!v||v.length<4){toast('الرمز قصير');return}S.pin=v;LS.set('settings',S);toast('تم تغيير الرمز')};
 $('sItems').onclick=async e=>{const b=e.target.closest('[data-pi]');if(!b)return;if(!await askPin('تعديل الأسعار يحتاج موافقة المدير'))return;const p=ITEMS[+b.dataset.pi],v=p.vars[+b.dataset.vi];const n=await askText('سعر '+p.name+(v[0]?' – '+v[0]:''),'السعر شامل الضريبة','number',v[1]);if(n===null||n==='')return;v[1]=Math.max(0,+n||0);LS.set('items',ITEMS);renderSettings();renderItems();toast('تم تعديل السعر')};
@@ -624,11 +627,12 @@ function renderAll(){renderCats();renderItems();renderOT();renderCart()}
 hdr();renderAll();
 openDB().then(d=>{idb=d;if(!d)toast('تنبيه: التخزين الدائم غير متاح، نزّل نسخة احتياطية')});
 pullCfg();setInterval(pullCfg,60000);window.addEventListener('focus',pullCfg);
-// One-time, 2026-12-24: the database now keys orders by device + invoice id (before, the same invoice id from two devices overwrote each other).
-// Re-upload the last 7 days from this device, 200 at a time; retried on the next load until it succeeds.
-(async()=>{if(!SB_URL||LS.get('resync1',false))return;try{const lim=new Date(Date.now()-7*864e5).toISOString().slice(0,10);const L=(await allOrders()).filter(o=>o.day>=lim);
-  for(let i=0;i<L.length;i+=200){const r=await fetch(SB_URL+'/rest/v1/rpc/sync_orders',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({rows:L.slice(i,i+200).map(syncRow)})});if(!r.ok)return}
-  LS.set('resync1',true)}catch(e){}})();
+// Re-upload the last N days from this device, 200 at a time (the database keys orders by device + invoice id since 2026-12-24).
+// Runs once automatically (resync1), and from the "ارفع الطلبات الحين" button. Returns how many were sent, or -1 on failure.
+async function resyncDays(days){if(!SB_URL)return -1;try{const lim=new Date(Date.now()-days*864e5).toISOString().slice(0,10);const L=(await allOrders()).filter(o=>o.day>=lim);
+  for(let i=0;i<L.length;i+=200){const r=await fetch(SB_URL+'/rest/v1/rpc/sync_orders',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({rows:L.slice(i,i+200).map(syncRow)})});if(!r.ok){LS.set('syncErr',r.status+' '+(await r.text()).slice(0,150));return -1}}
+  return L.length}catch(e){LS.set('syncErr',String(e.message||e));return -1}}
+if(!LS.get('resync1',false))resyncDays(7).then(n=>{if(n>=0)LS.set('resync1',true)});
 }
 </script>
 </body>
