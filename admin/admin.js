@@ -64,10 +64,11 @@ async function fetchOrders(from, to) {
   const all = [];
   const page = 1000;
   for (let i = 0; ; i += page) {
-    const { data, error } = await sb.from('orders').select('data').gte('day', from).lte('day', to)
+    const { data, error } = await sb.from('orders').select('device,data').gte('day', from).lte('day', to)
       .order('ts', { ascending: true }).range(i, i + page - 1);
     if (error) throw error;
-    all.push(...data.map(r => r.data));
+    // رقم الفاتورة يتكرر بين الأجهزة، فالمفتاح = الجهاز + رقم الفاتورة
+    all.push(...data.map(r => Object.assign({}, r.data, { _k: r.device + '|' + r.data.id })));
     if (data.length < page) break;
   }
   return all;
@@ -199,7 +200,7 @@ function render() {
     Object.entries(R.staff).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`));
 
   $('tRet').innerHTML = table(['الطلب', 'المبلغ', 'السبب'],
-    R.retList.map(o => `<tr class="click" data-id="${esc(o.id)}"><td>${o.on}</td><td>${m2(o.ret.amount)}</td><td>${esc(o.ret.reason || '')}</td></tr>`));
+    R.retList.map(o => `<tr class="click" data-id="${esc(o._k)}"><td>${o.on}</td><td>${m2(o.ret.amount)}</td><td>${esc(o.ret.reason || '')}</td></tr>`));
 
   renderOrders();
 }
@@ -211,7 +212,7 @@ function renderOrders() {
     o.lines.some(l => lineName(l).includes(q)));
   const shown = list.slice(0, 300);
   $('tOrders').innerHTML = `<div class="scroll">${table(['رقم', 'اليوم', 'الوقت', 'النوع', 'الدفع', 'الكاشير', 'المبلغ'],
-    shown.map(o => `<tr class="click" data-id="${esc(o.id)}"><td>${o.on}</td><td>${o.day}</td><td>${hm(o.ts)}</td><td>${OTN[o.type] || o.type}${o.driver ? ' · ' + esc(o.driver) : ''}</td>` +
+    shown.map(o => `<tr class="click" data-id="${esc(o._k)}"><td>${o.on}</td><td>${o.day}</td><td>${hm(o.ts)}</td><td>${OTN[o.type] || o.type}${o.driver ? ' · ' + esc(o.driver) : ''}</td>` +
       `<td>${PMN[o.pay.method] || o.pay.method}${o.pay.method === 'post' && !o.settled ? ' <span class="tag bad">مفتوح</span>' : ''}${o.ret ? ' <span class="tag bad">مرتجع</span>' : ''}</td>` +
       `<td>${esc(o.cashier)}</td><td>${m2(o.total)}</td></tr>`), 'ما فيه طلبات')}</div>` +
     (list.length > shown.length ? `<p class="meta">يعرض أحدث ${shown.length} من ${list.length}. استخدم البحث للباقي.</p>` : '');
@@ -219,7 +220,7 @@ function renderOrders() {
 
 /* ---------- تفاصيل الطلب ---------- */
 function showOrder(id) {
-  const o = orders.find(x => x.id === id); if (!o) return;
+  const o = orders.find(x => x._k === id); if (!o) return;
   const p = o.pay;
   $('dlg').innerHTML = `<h3>طلب ${o.on} <span class="meta">${esc(o.id)}</span></h3>
     <p>${o.day} · ${hm(o.ts)} · ${OTN[o.type] || o.type}${o.driver ? ' · ' + esc(o.driver) : ''} · الكاشير: ${esc(o.cashier)}</p>
