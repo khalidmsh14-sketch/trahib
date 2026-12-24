@@ -93,17 +93,13 @@ async function load() {
 /* ---------- الحسابات (نفس منطق تقرير الكاشير) ---------- */
 function calc(list) {
   const R = { n: 0, gross: 0, ret: 0, cash: 0, card: 0, postOpen: 0, disc: 0, pdisc: 0, vat: 0,
-    byType: {}, byHour: {}, byCashier: {}, byDay: {}, byDriver: {}, items: {}, chicken: {}, staff: {}, retList: [] };
+    byType: {}, byHour: {}, byCashier: {}, byDay: {}, byDriver: {}, items: {}, chicken: {}, chickenStaff: 0, drinks: {}, staff: {}, retList: [] };
   const bump = (obj, k, s) => { const b = obj[k] = obj[k] || { n: 0, s: 0 }; b.n++; b.s += s; };
   for (const o of list) {
     const p = o.pay || {};
     if (p.method === 'staff') {
       R.staff[p.employee] = (R.staff[p.employee] || 0) + 1;
-      for (const l of o.lines) {
-        const k = String(l.v || '').replace('ربع ', '');
-        R.chicken[k] = R.chicken[k] || { p: 0 };
-        R.chicken[k].p += .25 * l.q;
-      }
+      for (const l of o.lines) R.chickenStaff += .25 * l.q;  // وجبة الموظف = ربع حبة
       continue;
     }
     R.n++; R.gross += o.total; R.vat += o.vat || 0; R.disc += o.disc || 0; R.pdisc += o.pdisc || 0;
@@ -126,8 +122,13 @@ function calc(list) {
       const it = R.items[k] = R.items[k] || { q: 0, s: 0, cat: l.cat };
       it.q += l.q; it.s += l.price * l.q;
       if (l.cat === 'الدجاج' && CHICKEN_W[l.v]) {
-        R.chicken[l.name] = R.chicken[l.name] || { p: 0 };
-        R.chicken[l.name].p += CHICKEN_W[l.v] * l.q;
+        // كل أحجام الصنف (حبة، نص، ربع، سادة) تنجمع تحت اسم الصنف
+        const c = R.chicken[l.name] = R.chicken[l.name] || { p: 0, s: 0 };
+        c.p += CHICKEN_W[l.v] * l.q; c.s += l.price * l.q;
+      }
+      if (l.cat === 'المشروبات') {
+        const d = R.drinks[l.name] = R.drinks[l.name] || { q: 0, s: 0 };
+        d.q += l.q; d.s += l.price * l.q;
       }
     }
     if (o.ret) {
@@ -142,6 +143,7 @@ function calc(list) {
 }
 
 /* ---------- العرض ---------- */
+const num = x => String(Math.round(x * 100) / 100);  // 2.5 حبة، 3 حبات
 const kpi = (label, val, cls = '') => `<div class="kpi ${cls}"><span>${label}</span><b>${val}</b></div>`;
 function table(head, rows, empty = 'لا يوجد') {
   if (!rows.length) return `<div class="empty">${empty}</div>`;
@@ -162,6 +164,7 @@ function render() {
   $('kpis').innerHTML =
     kpi('صافي المبيعات', m2(R.net), 'main') +
     kpi('عدد الطلبات', R.n) +
+    kpi('الدجاج المباع (حبة)', num(Object.values(R.chicken).reduce((t, c) => t + c.p, 0))) +
     kpi('متوسط الطلب', m2(R.n ? R.gross / R.n : 0)) +
     kpi('كاش', m2(R.cash)) +
     kpi('شبكة', m2(R.card)) +
@@ -184,8 +187,18 @@ function render() {
   $('tTypes').innerHTML = grouped(R.byType, k => OTN[k] || k);
   $('tCashiers').innerHTML = grouped(R.byCashier);
 
-  $('tChicken').innerHTML = table(['الصنف', 'حبات'],
-    Object.entries(R.chicken).sort((a, b) => b[1].p - a[1].p).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.p}</td></tr>`));
+  const ch = Object.entries(R.chicken).sort((a, b) => b[1].p - a[1].p);
+  const chP = ch.reduce((t, e) => t + e[1].p, 0), chS = ch.reduce((t, e) => t + e[1].s, 0);
+  $('tChicken').innerHTML = table(['الصنف', 'حبات', 'المبلغ'],
+    ch.length ? [...ch.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${num(v.p)}</td><td>${m2(v.s)}</td></tr>`),
+      `<tr class="tot"><td>مجموع المبيعات</td><td>${num(chP)}</td><td>${m2(chS)}</td></tr>`,
+      ...(R.chickenStaff ? [`<tr><td>وجبات الموظفين</td><td>${num(R.chickenStaff)}</td><td>—</td></tr>`,
+        `<tr class="tot"><td>المجموع مع الموظفين</td><td>${num(chP + R.chickenStaff)}</td><td></td></tr>`] : [])] : []);
+
+  const dr = Object.entries(R.drinks).sort((a, b) => b[1].q - a[1].q);
+  $('tDrinks').innerHTML = table(['المشروب', 'الكمية', 'المبلغ'],
+    dr.length ? [...dr.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${m2(v.s)}</td></tr>`),
+      `<tr class="tot"><td>المجموع</td><td>${dr.reduce((t, e) => t + e[1].q, 0)}</td><td>${m2(dr.reduce((t, e) => t + e[1].s, 0))}</td></tr>`] : []);
 
   $('tDrivers').innerHTML = table(['الموصّل', 'طلبات', 'المبلغ', 'آجل مفتوح'],
     Object.entries(R.byDriver).sort((a, b) => b[1].s - a[1].s)
