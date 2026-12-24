@@ -163,7 +163,7 @@ th{background:#efe6da;font-weight:700}
   </section>
 
   <section class="view pane set" id="v-settings">
-    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 18-12 / 6</small></h2>
+    <h2>الإعدادات <small style="font-size:12px;color:#888;font-weight:normal">إصدار 24-12 / 7</small></h2>
     <div class="grid2">
       <div class="box">
         <h3>الكاشير والفرع</h3>
@@ -205,7 +205,10 @@ th{background:#efe6da;font-weight:700}
         <button id="sXPAdd">إضافة طابعة</button>
       </div>
       <div class="box">
-        <h3>النسخ الاحتياطي</h3>
+        <h3>الرفع لقاعدة البيانات</h3>
+        <p class="hint" id="sSync"></p>
+        <button id="sSyncNow">ارفع الطلبات الحين</button>
+        <h3 style="margin-top:16px">النسخ الاحتياطي</h3>
         <p class="hint">البيانات محفوظة على هذا الجهاز فقط. نزّل نسخة احتياطية كل يوم، وأرسلها لي للتقارير.</p>
         <div class="acts"><button class="p" id="bBackup">تنزيل نسخة احتياطية</button><label class="hint" style="display:flex;align-items:center;gap:6px">استرجاع نسخة: <input type="file" id="bRestore" accept=".json"></label></div>
       </div>
@@ -283,7 +286,8 @@ let syncing=false;
 const syncRow=o=>({id:o.id,device:DEVICE,day:o.day,ts:new Date(o.ts).toISOString(),order_no:o.on,type:o.type,cashier:o.cashier,driver:o.driver||null,method:o.pay&&o.pay.method,total:o.total,vat:o.vat,data:Object.assign({site:S.site||''},o)});
 async function flushSync(){if(!SB_URL||!SB_KEY||syncing||!navigator.onLine)return;const q=LS.get('outbox',[]);if(!q.length)return;syncing=true;
   try{const r=await fetch(SB_URL+'/rest/v1/rpc/sync_orders',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({rows:q.map(syncRow)})});
-    if(r.ok){const sent=new Set(q.map(o=>JSON.stringify(o)));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(JSON.stringify(o))))}}catch(e){}finally{syncing=false}}
+    if(r.ok){const sent=new Set(q.map(o=>JSON.stringify(o)));LS.set('outbox',LS.get('outbox',[]).filter(o=>!sent.has(JSON.stringify(o))));LS.set('syncErr','')}
+    else LS.set('syncErr',r.status+' '+(await r.text()).slice(0,150))}catch(e){LS.set('syncErr',String(e.message||e))}finally{syncing=false;if(typeof renderSync==='function')renderSync()}}
 const queueSync=o=>{if(!SB_URL||!SB_KEY)return;const q=LS.get('outbox',[]).filter(x=>x.id!==o.id);q.push(JSON.parse(JSON.stringify(o)));LS.set('outbox',q);flushSync()};
 window.addEventListener('online',flushSync);setInterval(flushSync,30000);
 /* shared settings + items (all devices). printer, PIN and current cashier stay on each device */
@@ -306,7 +310,7 @@ async function pullCfg(){if(!SB_URL||cfgBusy||!navigator.onLine)return;cfgBusy=t
     LS.set('cfgTs',j.ts);if(!S.cashiers.includes(cashier)){cashier=S.cashiers[0];LS.set('cashier',cashier)}hdr();renderAll()}
   catch(e){}finally{cfgApplying=false;cfgBusy=false}}
 {const _set=LS.set;LS.set=(k,v)=>{_set(k,v);if(!cfgApplying&&(k==='settings'||k==='items')){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>pushCfg(false),800)}}}
-const putOrder=o=>new Promise(res=>{memOrders.set(o.id,o);queueSync(o);if(!idb)return res();const t=idb.transaction('orders','readwrite');t.objectStore('orders').put(o);t.oncomplete=()=>res();t.onerror=()=>res()});
+const putOrder=o=>new Promise(res=>{if(o.site==null)o.site=S.site||'';memOrders.set(o.id,o);queueSync(o);if(!idb)return res();const t=idb.transaction('orders','readwrite');t.objectStore('orders').put(o);t.oncomplete=()=>res();t.onerror=()=>res()});
 const dayOrders=day=>new Promise(res=>{if(!idb)return res([...memOrders.values()].filter(o=>o.day===day));const out=[];const t=idb.transaction('orders');t.objectStore('orders').index('day').openCursor(IDBKeyRange.only(day)).onsuccess=e=>{const c=e.target.result;if(c){out.push(c.value);c.continue()}else res(out.sort((a,b)=>a.ts-b.ts))}});
 const allOrders=()=>new Promise(res=>{if(!idb)return res([...memOrders.values()]);const t=idb.transaction('orders');const r=t.objectStore('orders').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>res([])});
 
@@ -541,12 +545,15 @@ $('rCsv').onclick=async()=>{const day=$('rDay').value;const list=await dayOrders
   dl('تراحيب_'+day+'.csv','﻿'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
 
 /* ---------- settings ---------- */
-function renderSettings(){renderPromos();renderXP();$('sCashier').innerHTML=S.cashiers.map(c=>`<option ${c===cashier?'selected':''}>${esc(c)}</option>`).join('');$('sCashiers').value=S.cashiers.join('\n');$('sDrivers').value=S.drivers.join('\n');$('sStaff').value=S.staff.join('\n');$('sSeller').value=S.seller;$('sSite').innerHTML='<option value="">— اختر الفرع —</option>'+SITES.map(s=>`<option ${s===S.site?'selected':''}>${s}</option>`).join('');$('sBranch').value=S.branch;$('sVat').value=S.vat;$('sPhone').value=S.phone;$('sKitchen').checked=!!S.kitchen;$('sPreview').checked=S.preview!==false;$('sDayStart').value=S.dayStart;$('sPmode').value=S.pmode||'win';$('sPip').value=S.pip||'';$('sPdev').value=S.pdev||'local_printer';
+function renderSync(){const el=$('sSync');if(!el)return;const n=LS.get('outbox',[]).length,err=LS.get('syncErr','');
+  el.textContent=(n?'طلبات بانتظار الرفع: '+n:'كل الطلبات مرفوعة ✓')+(navigator.onLine?'':' · الجهاز بدون نت')+(n&&err?' · آخر خطأ: '+err:'')}
+function renderSettings(){renderSync();renderPromos();renderXP();$('sCashier').innerHTML=S.cashiers.map(c=>`<option ${c===cashier?'selected':''}>${esc(c)}</option>`).join('');$('sCashiers').value=S.cashiers.join('\n');$('sDrivers').value=S.drivers.join('\n');$('sStaff').value=S.staff.join('\n');$('sSeller').value=S.seller;$('sSite').innerHTML='<option value="">— اختر الفرع —</option>'+SITES.map(s=>`<option ${s===S.site?'selected':''}>${s}</option>`).join('');$('sBranch').value=S.branch;$('sVat').value=S.vat;$('sPhone').value=S.phone;$('sKitchen').checked=!!S.kitchen;$('sPreview').checked=S.preview!==false;$('sDayStart').value=S.dayStart;$('sPmode').value=S.pmode||'win';$('sPip').value=S.pip||'';$('sPdev').value=S.pdev||'local_printer';
   $('sItems').innerHTML=ITEMS.flatMap((p,pi)=>p.vars.map((v,vi)=>`<tr><td>${esc(p.name)}${v[0]?' – '+esc(v[0]):''}</td><td>${esc(p.cat)}</td><td><button data-pi="${pi}" data-vi="${vi}">${m2(v[1])}</button></td></tr>`)).join('')}
 const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
 $('sSite').onchange=()=>{const s=$('sSite').value;if(s)$('sBranch').value='مطاعم تراحيب – فرع '+s};
 $('sSave').onclick=()=>{S.cashiers=lines('sCashiers');if(!S.cashiers.length)S.cashiers=['كاشير'];S.drivers=lines('sDrivers');S.staff=lines('sStaff');S.seller=$('sSeller').value.trim();S.site=$('sSite').value;S.branch=$('sBranch').value.trim();S.vat=$('sVat').value.trim();S.phone=$('sPhone').value.trim();S.kitchen=$('sKitchen').checked;S.preview=$('sPreview').checked;S.dayStart=Math.min(12,Math.max(0,+$('sDayStart').value||0));S.pmode=$('sPmode').value;S.pip=$('sPip').value.trim();S.pdev=$('sPdev').value.trim()||'local_printer';
   cashier=$('sCashier').value;if(!S.cashiers.includes(cashier))cashier=S.cashiers[0];LS.set('settings',S);LS.set('cashier',cashier);hdr();renderOT();renderSettings();toast('تم الحفظ')};
+$('sSyncNow').onclick=async()=>{await flushSync();renderSync();const n=LS.get('outbox',[]).length;toast(n?'ما ترفعت كلها، شوف السبب فوق الزر':'كل الطلبات مرفوعة')};
 $('sCashier').onchange=()=>{cashier=$('sCashier').value;LS.set('cashier',cashier);hdr()};
 $('sPin').onclick=async()=>{if(!await askPin('أدخل الرمز الحالي'))return;const v=await askText('رمز جديد','4 أرقام أو أكثر','password');if(!v||v.length<4){toast('الرمز قصير');return}S.pin=v;LS.set('settings',S);toast('تم تغيير الرمز')};
 $('sItems').onclick=async e=>{const b=e.target.closest('[data-pi]');if(!b)return;if(!await askPin('تعديل الأسعار يحتاج موافقة المدير'))return;const p=ITEMS[+b.dataset.pi],v=p.vars[+b.dataset.vi];const n=await askText('سعر '+p.name+(v[0]?' – '+v[0]:''),'السعر شامل الضريبة','number',v[1]);if(n===null||n==='')return;v[1]=Math.max(0,+n||0);LS.set('items',ITEMS);renderSettings();renderItems();toast('تم تعديل السعر')};
