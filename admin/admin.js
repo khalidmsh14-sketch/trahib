@@ -17,7 +17,13 @@ const lineName = l => l.name + (l.v ? ' – ' + l.v : '');
 const hm = ts => { const d = new Date(ts); let h = d.getHours(); const ap = h >= 12 ? 'م' : 'ص'; h = h % 12 || 12; return h + ':' + pad(d.getMinutes()) + ' ' + ap; };
 
 let dayStart = 5;          // بداية يوم العمل (تنقرأ من إعدادات الكاشير)
-let orders = [];           // طلبات الفترة المعروضة
+let rawOrders = [];        // كل طلبات الفترة
+let orders = [];           // طلبات الفترة بعد فلتر الفرع
+// الفرع ينحفظ مع الطلب (o.site) من إصدار 18-12 وطالع؛ الطلبات الأقدم "بدون فرع"
+function applySite() {
+  const s = $('dSite').value;
+  orders = !s ? rawOrders : rawOrders.filter(o => (o.site || '') === (s === '-' ? '' : s));
+}
 let autoTimer = null;
 
 /* ---------- يوم العمل ---------- */
@@ -71,7 +77,8 @@ async function load() {
   if (!from || !to) return;
   $('status').textContent = 'جاري التحميل…';
   try {
-    orders = await fetchOrders(from, to);
+    rawOrders = await fetchOrders(from, to);
+    applySite();
     render();
     $('status').textContent = 'آخر تحديث ' + hm(Date.now());
     if (!orders.length && from === to) $('status').textContent += ' · ما فيه طلبات';
@@ -242,6 +249,7 @@ function setRange(key) {
 document.querySelector('.quick').onclick = e => { const b = e.target.closest('[data-r]'); if (b) setRange(b.dataset.r); };
 $('bLoad').onclick = () => { document.querySelectorAll('.quick button').forEach(b => b.classList.remove('on')); load(); };
 $('qSearch').oninput = renderOrders;
+$('dSite').onchange = () => { applySite(); render(); };
 
 let started = false;
 async function start() {
